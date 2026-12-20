@@ -1,0 +1,144 @@
+# =============================================================================
+#  CI for BmsCdd. Runs on every push to main and on every pull request.
+#  The full plan with explanations is in docs/ci-plan.md.
+# =============================================================================
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:        # adds a "Run workflow" button in the Actions tab
+
+concurrency:                # cancel older runs of the same branch
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 1. Build and unit-test with two compilers and two build types (4 runs)
+  build-test:
+    name: build-test (${{ matrix.compiler.cc }}, ${{ matrix.build_type }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler:
+          - { cc: gcc,   cxx: g++ }
+          - { cc: clang, cxx: clang++ }
+        build_type: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_C_COMPILER=${{ matrix.compiler.cc }}
+          -DCMAKE_CXX_COMPILER=${{ matrix.compiler.cxx }}
+          -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+      - name: Build
+        run: cmake --build build
+      - name: Unit tests
+        run: ctest --test-dir build --output-on-failure
+      - name: Run demo
+        run: ./build/bms_demo
+
+  # 2. Same on macOS with Apple clang (matches the developer's Mac)
+  build-test-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake --preset debug
+      - run: cmake --build --preset debug
+      - run: ctest --preset debug
+
+  # 3. Code formatting check
+  format:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang-format
+      - name: clang-format check
+        run: git ls-files '*.cpp' '*.hpp' '*.c' '*.h' | xargs clang-format --dry-run --Werror
+
+  # 4. clang-tidy static analysis
+  clang-tidy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang-tidy ninja-build
+      - name: Configure (creates compile_commands.json)
+        run: cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+      - name: Build (fetches GoogleTest headers)
+        run: cmake --build build
+      - name: clang-tidy
+        run: run-clang-tidy -p build -quiet "^${{ github.workspace }}/(src|sim|app)/"
+
+  # 5. cppcheck static analysis
+  cppcheck:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y cppcheck
+      - name: cppcheck
+        run: >
+          cppcheck --enable=warning,style,performance,portability --std=c++17
+          --error-exitcode=1 --inline-suppr
+          --suppress=missingIncludeSystem --suppress=unusedFunction
+          -I include -I stubs/autosar -I sim src sim stubs
+
+  # 6. Unit tests under AddressSanitizer + UndefinedBehaviorSanitizer
+  sanitizers:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      # -fno-sanitize=vptr: the vptr check needs RTTI, which production code disables.
+      - run: cmake --preset asan -G Ninja
+      - run: cmake --build --preset asan
+      - run: ctest --preset asan
+
+  # 7. Code coverage report (download it from the run's Artifacts)
+  coverage:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build lcov
+      - run: cmake --preset coverage -G Ninja
+      - run: cmake --build --preset coverage
+      - run: ctest --preset coverage
+      - name: Collect coverage
+        run: |
+          lcov --capture --directory build/coverage --output-file coverage.info \
+               --ignore-errors mismatch,inconsistent
+          lcov --remove coverage.info '/usr/*' '*/_deps/*' '*/tests/*' \
+               --output-file coverage.info --ignore-errors unused,inconsistent
+          lcov --list coverage.info --ignore-errors inconsistent
+          genhtml coverage.info --output-directory coverage-html --ignore-errors inconsistent
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage-html
+
+  # 8. Doxygen API documentation (fails on undocumented code)
+  docs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y doxygen
+      - run: doxygen Doxyfile
+      - uses: actions/upload-artifact@v4
+        with:
+          name: api-docs
+          path: docs/html
+
+  # 9. Cross-compile the production code for an ARM Cortex-M4 microcontroller
+  cross-arm:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libstdc++-arm-none-eabi-newlib ninja-build
+      - run: cmake --preset arm -G Ninja
+      - run: cmake --build --preset arm
+      - name: Code size
+        run: arm-none-eabi-size build/arm/libbms_core.a build/arm/libbms_adapter.a

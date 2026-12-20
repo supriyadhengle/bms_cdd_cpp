@@ -1,0 +1,10 @@
+{
+  "recommendations": [
+    "ms-vscode.cpptools",
+    "ms-vscode.cmake-tools",
+    "matepek.vscode-catch2-test-adapter",
+    "vadimcn.vscode-lldb",
+    "bierner.markdown-mermaid",
+    "cschlosser.doxdocgen"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "cmake.useCMakePresets": "always",
+  "testMate.cpp.test.advancedExecutables": [
+    { "pattern": "build/**/bms_unit_tests" }
+  ],
+  "editor.formatOnSave": true,
+  "C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools",
+  "files.associations": { "*.hpp": "cpp" }
+}
