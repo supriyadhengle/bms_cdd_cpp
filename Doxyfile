@@ -1,0 +1,39 @@
+# Doxygen configuration for BMS CDD.
+# Generate:  doxygen Doxyfile      (or: cmake --build build --target docs)
+# Open:      docs/html/index.html
+PROJECT_NAME           = "BMS CDD"
+PROJECT_NUMBER         = 0.1.0
+PROJECT_BRIEF          = "AUTOSAR Complex Device Driver for the ADBMS6832 cell monitor, in modern C++17"
+OUTPUT_DIRECTORY       = docs
+CREATE_SUBDIRS         = NO
+OUTPUT_LANGUAGE        = English
+
+INPUT                  = docs/mainpage.md include src sim stubs/autosar
+FILE_PATTERNS          = *.hpp *.h *.cpp *.c *.md
+RECURSIVE              = YES
+USE_MDFILE_AS_MAINPAGE = docs/mainpage.md
+
+EXTRACT_ALL            = NO
+EXTRACT_PRIVATE        = YES
+EXTRACT_STATIC         = YES
+EXTRACT_ANON_NSPACES   = YES
+JAVADOC_AUTOBRIEF      = YES
+BUILTIN_STL_SUPPORT    = YES
+SOURCE_BROWSER         = YES
+INLINE_SOURCES         = NO
+
+GENERATE_HTML          = YES
+HTML_OUTPUT            = html
+GENERATE_TREEVIEW      = YES
+GENERATE_LATEX         = NO
+
+HAVE_DOT               = NO
+CLASS_GRAPH            = YES
+CALL_GRAPH             = NO
+
+QUIET                  = YES
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_NO_PARAMDOC       = YES
+WARN_LOGFILE           = docs/doxygen-warnings.log
+WARN_AS_ERROR          = FAIL_ON_WARNINGS
